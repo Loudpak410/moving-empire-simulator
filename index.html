@@ -1,2 +1,297 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moving Empire • V0.1.1</title><style> *{box-sizing:border-box}body{margin:0;background:#101923;color:#e8eef4;font:16px system-ui}header,main{max-width:950px;margin:auto;padding:16px}header{border-bottom:1px solid #344554}h1{font-size:25px;margin:0}h2{font-size:19px}small,p{color:#b7c5d1}button,input,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #526678;background:#223547;color:white;margin:4px 2px}button{cursor:pointer}button:disabled{opacity:.4}nav{display:flex;flex-wrap:wrap}section{background:#192735;border:1px solid #344554;border-radius:12px;padding:15px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.stat{background:#233646;padding:12px;border-radius:8px}.stat b{display:block;font-size:22px;color:#92e1bc}label{display:block} .line{padding:9px 0;border-bottom:1px solid #344554} .warn{color:#ffce83} </style><header><small>CAREER & BUSINESS SIMULATION · OFFLINE PROTOTYPE</small><h1>Moving Empire</h1><div id="clock"></div><p id="runtime" class="warn">Game engine not running. If this message stays visible, open this file in a JavaScript-enabled browser, not a file preview.</p><button onclick="speed(0)">Pause</button><button onclick="speed(1)">1×</button><button onclick="speed(5)">5×</button><button onclick="speed(10)">10×</button><button onclick="advance(24)">Next day</button><button onclick="save(true)">Save</button></header><main><div id="stats" class="grid"></div><nav id="nav"></nav><div id="view"></div><section><h2>Activity log</h2><div id="log"></div></section><p>Prototype: all prices and productivity assumptions are illustrative, not verified market data. Fictional businesses. No manual moving required.</p></main><script>
-'use strict';const roles={Helper:18,Mover:22,Driver:25,Dispatcher:23,Estimator:24,'Crew leader':27};const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const key='movingEmpire01';function fresh(){return {hour:8,cash:2500,name:'New mover',employment:null,experience:0,companies:[{id:1,name:'Harborline Moving',owned:false,cash:18000,staff:4,trucks:1,rate:165,revenue:0,expense:0},{id:2,name:'Cedar Route Moving',owned:false,cash:22000,staff:6,trucks:2,rate:180,revenue:0,expense:0}],jobs:[],next:3,log:['Welcome to the fictional city of North Harbor.'],personalIncome:0,personalExpense:0};}let s=fresh();try{const x=JSON.parse(localStorage.getItem(key));if(x&&x.companies&&x.jobs&&Number.isFinite(x.hour))s=x}catch(e){}let tab='Overview',mult=0;function note(t){s.log.unshift(t);s.log=s.log.slice(0,35)}function save(show){try{localStorage.setItem(key,JSON.stringify(s));if(show)note('World saved on this browser.')}catch(e){note('Save failed: browser storage unavailable.')}if(show)render()}function company(id){return s.companies.find(c=>c.id===id)}function cost(c,n){c.cash-=n;c.expense+=n}function active(c){return s.jobs.filter(j=>j.cid===c.id&&j.status==='Active').length}function makeJob(c){let items=25+Math.floor(Math.random()*100),hours=Math.max(3,Math.ceil(items/24));return {id:s.next++,cid:c.id,items,hours,left:hours,price:hours*c.rate,status:'Active',crew:2}}function dispatch(c){if(c.cash<300||active(c)>=Math.min(c.trucks,Math.floor(c.staff/2)))return false;s.jobs.push(makeJob(c));return true}function tick(){s.hour++;let h=s.hour%24;let e=s.employment;if(e&&h>=8&&h<16){let c=company(e.cid);if(c&&c.cash>=roles[e.role]){let w=roles[e.role];cost(c,w);s.cash+=w;s.personalIncome+=w;s.experience++;}}for(const j of s.jobs){if(j.status!=='Active')continue;let c=company(j.cid);if(h>=8&&h<18){let labor=j.crew*22;cost(c,labor);j.left--;if(j.left<=0){j.status='Complete';c.cash+=j.price;c.revenue+=j.price;cost(c,65);note(c.name+' completed job #'+j.id+' for '+money(j.price));}}}if(h===8){s.cash-=35;s.personalExpense+=35;for(const c of s.companies){cost(c,30*c.trucks);if(!c.owned)dispatch(c)}}if(h===13)for(const c of s.companies)if(!c.owned)dispatch(c);s.jobs=s.jobs.filter(j=>j.status==='Active'||j.id>s.next-100)}function advance(n){for(let i=0;i<n;i++)tick();save(false);render()}function speed(n){mult=n;render()}setInterval(()=>{if(mult)advance(mult)},1000);function apply(id){let role=document.getElementById('role').value,c=company(id);if(s.employment){note('Resign from your current position first.')}else if(c.cash<100){note('Employer cannot currently afford wages.')}else{s.employment={cid:id,role};note('Hired as '+role+' at '+c.name)}save(false);render()}function resign(){s.employment=null;note('You resigned.');save(false);render()}function found(){let name=document.getElementById('cname').value.trim();if(!name||s.cash<1000){note(!name?"Enter a company name first.":"You need $1,000 in personal cash.");render();return;}s.cash-=1000;s.companies.push({id:s.next++,name,owned:true,cash:1000,staff:0,trucks:0,rate:150,revenue:0,expense:0});note('Founded '+name+' with $1,000 transferred from personal funds.');save(false);render()}function action(id,a){let c=company(id);if(!c||!c.owned)return;if(a==='hire'&&c.cash>=100){cost(c,100);c.staff++;note('Hired a mover.')}if(a==='truck'&&c.cash>=250){cost(c,250);c.trucks++;note('Added a rented truck; daily rental overhead applies.')}if(a==='job'&&!dispatch(c))note('Cannot dispatch: insufficient crew, truck capacity or cash.');if(a==='fund'&&s.cash>=500){s.cash-=500;c.cash+=500}if(a==='draw'&&c.cash>=500){c.cash-=500;s.cash+=500}save(false);render()}function go(t){tab=t;render()}function render(){document.getElementById('clock').textContent='Day '+(Math.floor(s.hour/24)+1)+' · '+String(s.hour%24).padStart(2,'0')+':00 · '+(mult?mult+'×':'Paused');document.getElementById('stats').innerHTML=[['Personal cash',money(s.cash)],['Owned companies',s.companies.filter(c=>c.owned).length],['Experience hours',s.experience],['Active jobs',s.jobs.filter(j=>j.status==='Active').length]].map(x=>'<div class="stat"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');document.getElementById('nav').innerHTML=['Overview','Career','Companies','Jobs','Finances'].map(t=>`<button onclick="go('${t}')" ${tab===t?'disabled':''}>${t}</button>`).join('');let v='';if(tab==='Overview')v='<section><h2>North Harbor</h2><p>Start with employment, save money, then build your own operation. Competitors automatically dispatch jobs. Time advances only when you choose.</p><label>Character name <input id="pname" maxlength="40" value="'+esc(s.name)+'"></label><button onclick="s.name=document.getElementById(\'pname\').value;save(false);render()">Update name</button></section>';if(tab==='Career')v='<section><h2>'+esc(s.name)+'</h2><p>'+ (s.employment?esc(s.employment.role)+' at '+esc(company(s.employment.cid).name)+' · '+money(roles[s.employment.role])+'/hr':'Unemployed')+'</p><button onclick="resign()" '+(!s.employment?'disabled':'')+'>Resign</button><label>Choose position <select id="role">'+Object.keys(roles).map(r=>'<option>'+r+'</option>').join('')+'</select></label>'+s.companies.map(c=>'<div class="line">'+esc(c.name)+' <button onclick="apply('+c.id+')">Apply</button></div>').join('')+'</section>';if(tab==='Companies')v='<section><h2>Found a company</h2><input id="cname" maxlength="40" placeholder="Fictional company name"><button onclick="found()">Transfer $1,000 & found</button></section>'+s.companies.map(c=>'<section><h2>'+esc(c.name)+'</h2><p>'+ (c.owned?'Your company':'Competitor')+' · Cash '+money(c.cash)+' · '+c.staff+' crew staff · '+c.trucks+' trucks</p>'+ (c.owned? [['hire','Hire mover ($100 onboarding)'],['truck','Rent truck ($250 setup)'],['job','Dispatch job'],['fund','Invest $500'],['draw','Withdraw $500']].map(a=>`<button onclick="action(${c.id},'${a[0]}')">${a[1]}</button>`).join(''):'')+'</section>').join('');if(tab==='Jobs')v='<section><h2>Moving jobs</h2>'+ (s.jobs.length?s.jobs.slice().reverse().map(j=>'<div class="line">#'+j.id+' · '+esc(company(j.cid).name)+' · '+j.items+' items · '+money(j.price)+'<br><small>'+j.status+' · '+j.left+' hours remaining</small></div>').join(''):'<p>No jobs yet. Advance time or dispatch from your company.</p>')+'</section>';if(tab==='Finances')v='<section><h2>Personal finances</h2><p>Wages: '+money(s.personalIncome)+' · Living expenses: '+money(s.personalExpense)+'</p></section>'+s.companies.filter(c=>c.owned).map(c=>'<section><h2>'+esc(c.name)+'</h2><p>Revenue '+money(c.revenue)+' · Expenses '+money(c.expense)+' · Operating result '+money(c.revenue-c.expense)+'</p></section>').join('');document.getElementById('view').innerHTML=v;document.getElementById('log').innerHTML=s.log.slice(0,8).map(l=>'<div class="line">'+esc(l)+'</div>').join('')}render();document.getElementById("runtime").textContent="Game engine running • V0.1.1";document.getElementById("runtime").className="";window.addEventListener("error",function(e){document.getElementById("runtime").textContent="Game error: "+e.message;});</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111b26">
+<title>Moving Empire Simulator · V0.2</title>
+<style>
+:root{color-scheme:dark;--surface:#1a2937;--panel:#213443;--line:#3d5263;--ink:#f0f5fa;--muted:#b8c8d6;--accent:#8fe2b5}
+*{box-sizing:border-box}body{margin:0;background:#101923;color:var(--ink);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}header,main{max-width:1010px;margin:auto;padding:18px max(16px,env(safe-area-inset-right)) 18px max(16px,env(safe-area-inset-left))}header{border-bottom:1px solid var(--line);padding-top:max(18px,env(safe-area-inset-top))}main{padding-bottom:max(30px,env(safe-area-inset-bottom))}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,5vw,36px);letter-spacing:-.04em;line-height:1.15}h2{font-size:20px;line-height:1.25}h3{font-size:16px;margin:18px 0 6px}p{color:var(--muted);margin:8px 0;font-size:15px}small,label{color:var(--muted)}label{display:block;margin:12px 0 5px;font-size:14px}.eyebrow{font-size:12px;letter-spacing:.12em;color:var(--accent);font-weight:700;margin-bottom:6px}.clockline{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:16px 0 4px}.clockline #clock{font-weight:800;font-size:20px}#speedState{color:var(--accent);font-weight:600}.runtime{font-size:13px;color:var(--accent);margin:8px 0}.runtime.bad,.warning{color:#ffce83}.controls,.actions,.formline,nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.controls{margin-top:12px}
+button,input,select,textarea{font:inherit;min-height:44px;color:var(--ink);background:#263d50;border:1px solid #597286;border-radius:9px;padding:9px 12px;max-width:100%}button{font-weight:650;cursor:pointer;touch-action:manipulation}button:hover{background:#304b60}button:active{transform:translateY(1px)}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.active,button.selected{background:var(--accent);color:#0e2920;border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}input,textarea,select{background:#101d29}input,textarea{width:100%;min-width:0}textarea{resize:vertical}.formline input{flex:1 1 175px}.formline select{flex:1 1 125px}.formline button{flex-shrink:0}nav{margin:16px 0 10px}nav button{flex:1 1 90px}.notice{font-size:14px;color:var(--accent);margin:4px 0;min-height:20px}.notice.error{color:#ffbc8a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:9px;margin:12px 0}.metric{background:#233747;padding:11px 12px;border-radius:9px;min-width:0}.metric span{display:block;color:var(--muted);font-size:12px;line-height:1.3}.metric strong{display:block;font-size:clamp(17px,3.5vw,23px);line-height:1.25;color:var(--accent);margin-top:5px;font-variant-numeric:tabular-nums}section{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px;margin:12px 0}.sectionHead{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.sectionHead p{margin:3px 0;font-size:14px}.tag{display:inline-block;background:#304557;color:#e3edf5;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:700}.tag.good{background:#234c3d;color:#a5efc6}.line{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:10px 0}.line:last-child{border-bottom:0}.line p{margin:2px 0;font-size:13px}.line>div{min-width:0}.line button{flex-shrink:0}.small{font-size:14px}.actions{margin-top:12px}.actions button{flex:1 1 170px}.bar{height:9px;border-radius:9px;background:#11212d;overflow:hidden;margin:6px 0}.bar i{display:block;background:var(--accent);height:100%}.barrow{display:flex;justify-content:space-between;font-size:14px;margin-top:9px}.job{border-top:1px solid var(--line);padding:15px 0}.job:last-child{padding-bottom:0}.job p{font-size:14px;margin:4px 0}details{margin-top:10px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650;color:var(--accent);touch-action:manipulation}.logline{border-bottom:1px solid var(--line);padding:8px 0;font-size:13px;color:var(--muted)}.logline:last-child{border-bottom:0}.page{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-top:10px}.footer{font-size:13px;color:var(--muted)}@media(max-width:440px){header,main{padding-left:12px;padding-right:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}section{padding:13px}.controls button{flex:1 1 64px}.controls button.wide{flex:1 1 110px}.formline button{flex:1 1 200px}.metric strong{font-size:19px}}
+</style>
+</head>
+<body>
+<header><div class="eyebrow">CAREER & BUSINESS SIMULATION · V0.2</div><h1>Moving Empire Simulator</h1><div class="clockline"><span id="clock">Loading world…</span><span id="speedState"></span></div><p id="runtime" class="runtime bad">Game engine not running. Open in a JavaScript-enabled browser rather than a file preview.</p><div class="controls" aria-label="Simulation controls"><button type="button" data-action="speed" data-id="0">Pause</button><button type="button" data-action="speed" data-id="1">1×</button><button type="button" data-action="speed" data-id="2">2×</button><button type="button" data-action="speed" data-id="5">5×</button><button type="button" data-action="speed" data-id="10">10×</button><button class="wide" type="button" data-action="day">Next day</button><button class="wide" type="button" data-action="week">Next week</button><button type="button" data-action="save">Save</button></div></header>
+<main><div id="stats" class="grid"></div><nav id="nav" aria-label="Game sections"></nav><div id="feedback" class="notice" role="status" aria-live="polite"></div><div id="view"></div><section><h2>Activity log</h2><div id="log"></div></section><p class="footer">Fictional city and businesses. Prototype economics: wages, prices and productivity are illustrative, not verified market data. No manual moving required. Time advances only while playing or using time controls.</p></main>
+
+<script>
+'use strict';
+const Engine = (() => {
+ const roles={Helper:18,Mover:22,Driver:25,Dispatcher:23,Estimator:24,'Crew leader':27};
+ const moving=['Helper','Mover','Driver','Crew leader'];
+ const cfg={population:80,companyLimit:12,dayLeads:20,foundCapital:1000,foundNPC:2200,rentSetup:250,rentDaily:30,onboard:100,jobDirect:65};
+ const first=['Avery','Jordan','Morgan','Cameron','Riley','Taylor','Quinn','Skyler','Casey','Drew','Reese','Jules','Kai','Sage','Robin','Jamie','Devon','Kendall','Parker','Alex'];
+ const last=['Marlowe','Bennett','Carter','Ellis','Finch','Hayes','Reed','Lane','Brooks','Ames','Wells','Morris','Frost','Hale','Rivera','Shaw','Fields','West','Stone','Cole'];
+ const round=x=>Math.round(x*100)/100, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ const day=s=>Math.floor(s.hour/24)+1, hour=s=>s.hour%24;
+ const findC=(s,id)=>s.companies.find(c=>c.id===id), findN=(s,id)=>s.npcs.find(n=>n.id===id);
+ const active=(s,c)=>s.jobs.filter(j=>j.cid===c.id&&j.status==='Active');
+ const assigned=(s,id)=>s.jobs.find(j=>j.status==='Active'&&j.workers?.includes(id));
+ const staff=(s,c)=>s.npcs.filter(n=>n.employment?.cid===c.id);
+ const free=(s,c)=>staff(s,c).filter(n=>moving.includes(n.employment.role)&&!assigned(s,n.id)&&n.energy>=25);
+ const playerEligible=(s,c)=>s.employment?.cid===c.id&&moving.includes(s.employment.role)&&!assigned(s,0);
+ const total=s=>round(s.cash+s.companies.reduce((a,c)=>a+c.cash,0)+s.npcs.reduce((a,n)=>a+n.cash,0));
+ const audit=s=>round(total(s)-s.economy.opening-s.economy.in+s.economy.out);
+ const number=(x)=>typeof x==='number'&&Number.isFinite(x);
+ const integer=x=>Number.isSafeInteger(x)&&x>=0;
+ function rng(s){s.seed=(Math.imul(s.seed>>>0,1664525)+1013904223)>>>0;return s.seed/4294967296}
+ function int(s,a,b){return a+Math.floor(rng(s)*(b-a+1))}
+ function note(s,t){s.log.unshift('D'+day(s)+' '+String(hour(s)).padStart(2,'0')+':00 · '+t);s.log=s.log.slice(0,100)}
+ function remember(s,n,t){n.memory.unshift({hour:s.hour,text:t});n.memory=n.memory.slice(0,18)}
+ function entry(s,type,amount,from,to,detail){s.ledger.unshift({hour:s.hour,type,amount:round(amount),from,to,detail});if(s.ledger.length>240)s.ledger.length=240}
+ function debit(s,c,n,detail){c.cash=round(c.cash-n);c.expense=round(c.expense+n);s.economy.out=round(s.economy.out+n);entry(s,'Expense',n,c.name,'Outside economy',detail)}
+ function credit(s,c,n,detail){c.cash=round(c.cash+n);c.revenue=round(c.revenue+n);s.economy.in=round(s.economy.in+n);entry(s,'Revenue',n,'Outside customers',c.name,detail)}
+ function lifestyle(s,n,expense){n.cash=round(n.cash-expense);n.expenses=round(n.expenses+expense);s.economy.out=round(s.economy.out+expense);entry(s,'Living costs',expense,n.name,'Outside economy','Daily living expenses')}
+ function moveMoney(s,a,b,n,detail){a.cash=round(a.cash-n);b.cash=round(b.cash+n);entry(s,'Transfer',n,a.name,b.name,detail)}
+ function playerMoney(s,c,n,intoCompany){s.cash=round(s.cash+(intoCompany?-n:n));c.cash=round(c.cash+(intoCompany?n:-n));entry(s,'Equity transfer',n,intoCompany?s.name:c.name,intoCompany?c.name:s.name,intoCompany?'Owner investment':'Owner distribution')}
+ function wages(s,c,id,rate){if(c.cash<rate)return false;c.cash=round(c.cash-rate);c.expense=round(c.expense+rate);
+   if(id===0){s.cash=round(s.cash+rate);s.personalIncome=round(s.personalIncome+rate);s.experience++;entry(s,'Payroll',rate,c.name,s.name,'Player shift');}
+   else{const n=findN(s,id);n.cash=round(n.cash+rate);n.income=round(n.income+rate);n.experience++;entry(s,'Payroll',rate,c.name,n.name,n.employment.role);}
+   return true}
+ function createNPC(s,i){
+   const skill=()=>int(s,25,78), ambition=int(s,15,95), thrift=int(s,25,90);
+   const n={id:i+1,name:first[i%first.length]+' '+last[Math.floor(i/first.length)%last.length]+(i>=400?' '+(Math.floor(i/400)+1):''),age:int(s,20,58),cash:int(s,300,4200),income:0,expenses:0,experience:int(s,0,180),employment:null,outsideJob:null,traits:{ambition,reliability:int(s,35,97),teamwork:int(s,30,95),thrift},skills:Object.fromEntries(Object.keys(roles).map(r=>[r,skill()])),energy:100,morale:int(s,60,92),goal:ambition>=73?'Build savings toward company ownership':'Find stable work',activity:'Off duty',memory:[],relationships:{},lastChange:s.hour-72,ownerId:null,shiftHours:0,missedPay:0,dailyExpense:int(s,28,56)};
+   if(i>=3&&rng(s)<.58)n.outsideJob={title:'Local service work',wage:int(s,14,20)};if(i<3){n.cash=6200+i*350;n.traits.ambition=85+i*3;n.experience=240;n.goal='Start a moving company'}
+   return n;
+ }
+ function newBase(){return {hour:8,cash:2500,name:'New mover',employment:null,experience:0,companies:[{id:1,name:'Harborline Moving',owned:false,cash:18000,staff:4,trucks:1,rate:165,revenue:0,expense:0},{id:2,name:'Cedar Route Moving',owned:false,cash:22000,staff:6,trucks:2,rate:180,revenue:0,expense:0}],jobs:[],next:3,log:['Welcome to the fictional city of North Harbor.'],personalIncome:0,personalExpense:0}}
+ function validLegacy(x){if(!x||!integer(x.hour)||!integer(x.next)||typeof x.name!=='string'||!number(x.cash)||!integer(x.experience)||!number(x.personalIncome)||!number(x.personalExpense)||!Array.isArray(x.companies)||!Array.isArray(x.jobs)||!Array.isArray(x.log))return false;
+   const ids=new Set();for(const c of x.companies){if(!integer(c.id)||ids.has(c.id)||typeof c.name!=='string'||typeof c.owned!=='boolean'||!number(c.cash)||!integer(c.staff)||!integer(c.trucks)||!number(c.rate)||c.rate<=0||!number(c.revenue)||!number(c.expense))return false;ids.add(c.id)}
+   if(x.employment&&(!ids.has(x.employment.cid)||!Object.hasOwn(roles,x.employment.role)))return false;
+   for(const j of x.jobs){if(!integer(j.id)||ids.has(j.id)||!x.companies.some(c=>c.id===j.cid)||!integer(j.items)||!integer(j.hours)||!integer(j.left)||j.left>j.hours||!number(j.price)||!integer(j.crew)||j.crew!==2||!['Active','Complete'].includes(j.status)||j.status==='Active'&&j.left===0)return false;ids.add(j.id)}
+   return [...ids].every(id=>id<x.next)&&x.log.every(x=>typeof x==='string')
+ }
+ function setEmployment(s,n,c,role,reason){n.outsideJob=null;n.employment={cid:c.id,role,wage:roles[role],since:s.hour};n.lastChange=s.hour;n.goal=n.traits.ambition>=73&&!n.ownerId?'Build savings toward company ownership':'Develop '+role.toLowerCase()+' skills';remember(s,n,reason+' · '+c.name+' as '+role)}
+ function sync(s){for(const c of s.companies)c.staff=staff(s,c).length}
+ function leads(s){s.market={day:day(s),remaining:cfg.dayLeads+int(s,-4,4),used:0};}
+ function migrate(base,seed=20261216){
+   if(!validLegacy(base))throw Error('Invalid V0.1.1 save; original preserved');
+   const s=JSON.parse(JSON.stringify(base));s.version=2;s.seed=seed>>>0;s.legacyImported=true;s.npcs=[];s.ledger=[];s.lastFoundationDay=day(s)-6;s.economy={opening:0,in:0,out:0};s.metrics={switches:0,hires:0,foundations:0,completed:0,learning:0,quits:0};
+   for(const c of s.companies){c.npcOwner=null;c.auto=!c.owned;c.targetStaff=Math.max(c.staff,c.trucks*2);c.completed=0;c.arrears=0;c.rate=round(c.rate);c.dailyJobs=0;c.lastExpansion=day(s)}
+   const count=Math.max(cfg.population,s.companies.reduce((a,c)=>a+c.staff,0)+12);
+   for(let i=0;i<count;i++)s.npcs.push(createNPC(s,i));
+   let i=0;for(const c of s.companies)for(let k=0;k<c.staff;k++)setEmployment(s,s.npcs[i++],c,k%4===0?'Driver':k%4===1?'Helper':'Mover','Existing crew imported');
+   for(const j of s.jobs){j.workers=[];j.stage=j.status==='Complete'?'Delivered':'Waiting for next shift';j.blocked='';j.legacy=true;if(j.status==='Active'){const c=findC(s,j.cid);const available=free(s,c);if(available.length<j.crew)throw Error('Legacy job roster is inconsistent; original preserved');j.workers=available.slice(0,j.crew).map(n=>n.id)}}
+   leads(s);s.economy.opening=total(s);return s;
+ }
+ function fresh(seed){const s=migrate(newBase(),seed);s.legacyImported=false;return s}
+ function valid(s){if(!validLegacy(s)||s.version!==2||!integer(s.seed)||!Array.isArray(s.npcs)||!Array.isArray(s.ledger)||!s.market||!integer(s.market.remaining)||!integer(s.market.used)||!integer(s.market.day)||!s.economy||!['opening','in','out'].every(k=>number(s.economy[k]))||!s.metrics||!['switches','hires','foundations','completed','learning','quits'].every(k=>integer(s.metrics[k]))||!Number.isSafeInteger(s.lastFoundationDay))return false;
+   const ids=new Set(),reserved=new Set(),ownedBy=new Set();
+   for(const n of s.npcs){if(!integer(n.id)||n.id===0||ids.has(n.id)||typeof n.name!=='string'||!number(n.cash)||!integer(n.experience)||!number(n.income)||!number(n.expenses)||!number(n.energy)||n.energy<0||n.energy>100||!number(n.morale)||n.morale<0||n.morale>100||!integer(n.shiftHours)||!integer(n.missedPay)||!integer(n.dailyExpense)||!number(n.lastChange)||!n.traits||!['ambition','reliability','teamwork','thrift'].every(k=>number(n.traits[k]))||!n.skills||!Object.keys(roles).every(k=>number(n.skills[k])&&n.skills[k]>=0&&n.skills[k]<=100)||!Array.isArray(n.memory)||!n.relationships||typeof n.activity!=='string'||typeof n.goal!=='string')return false;
+     ids.add(n.id);if(n.outsideJob!==null&&(!n.outsideJob||typeof n.outsideJob.title!=='string'||!number(n.outsideJob.wage)||n.outsideJob.wage<=0||n.employment))return false;if(n.employment&&(!findC(s,n.employment.cid)||!Object.hasOwn(roles,n.employment.role)||!number(n.employment.wage)||n.employment.wage<=0||!integer(n.employment.since)))return false;
+     if(n.ownerId!==null){let c=findC(s,n.ownerId);if(!c||c.owned||c.npcOwner!==n.id||ownedBy.has(c.id))return false;ownedBy.add(c.id)}
+   }
+   for(const c of s.companies){if(c.staff!==staff(s,c).length||!integer(c.targetStaff)||typeof c.auto!=='boolean'||!integer(c.completed)||!integer(c.dailyJobs)||!number(c.arrears)||!integer(c.lastExpansion)||c.npcOwner!==null&&!ownedBy.has(c.id))return false}
+   for(const j of s.jobs){if(!Array.isArray(j.workers)||typeof j.stage!=='string'||typeof j.blocked!=='string')return false;if(j.status==='Active'){if(j.workers.length!==j.crew)return false;for(const id of j.workers){if(reserved.has(id)||id!==0&&(!ids.has(id)||findN(s,id).employment?.cid!==j.cid||!moving.includes(findN(s,id).employment?.role))||id===0&&(s.employment?.cid!==j.cid||!moving.includes(s.employment?.role)))return false;reserved.add(id)}}}
+   for(const c of s.companies)if(active(s,c).length>c.trucks)return false;
+   return Math.abs(audit(s))<.011
+ }
+ function vacancy(s,c){return Math.max(0,c.targetStaff-staff(s,c).length)}
+ function hire(s,c,n,role='Mover'){
+   if(!n||n.employment||c.cash<cfg.onboard)return false;
+   debit(s,c,cfg.onboard,'Recruitment and onboarding');setEmployment(s,n,c,role,'Accepted a job offer');s.metrics.hires++;if(c.owned)note(s,n.name+' joined '+c.name+' as '+role);sync(s);return true
+ }
+ function candidate(s,c){return s.npcs.filter(n=>!n.employment&&!n.ownerId&&(!n.outsideJob||n.outsideJob.wage<roles.Mover||n.traits.ambition>=70)).sort((a,b)=>(b.skills.Mover+b.traits.reliability+b.energy/3)-(a.skills.Mover+a.traits.reliability+a.energy/3)||a.id-b.id)[0]}
+ function rent(s,c){if(c.cash<cfg.rentSetup)return false;debit(s,c,cfg.rentSetup,'Truck rental setup');c.trucks++;c.targetStaff=Math.max(c.targetStaff,2*c.trucks);return true}
+ function foundation(s,name,owned,n=null){
+   name=name.trim().slice(0,40);const capital=owned?cfg.foundCapital:cfg.foundNPC,source=n||s;
+   if(source.cash<capital||!name.trim()||s.companies.some(c=>c.name.toLowerCase()===name.trim().toLowerCase())||!owned&&s.companies.length>=cfg.companyLimit)return null;
+   const c={id:s.next++,name:name.trim().slice(0,40),owned,cash:0,staff:0,trucks:0,rate:150,revenue:0,expense:0,npcOwner:n?n.id:null,auto:!owned,targetStaff:0,completed:0,arrears:0,dailyJobs:0,lastExpansion:day(s)};
+   s.companies.push(c);moveMoney(s,source,c,capital,'Founding capital');if(n){n.ownerId=c.id;n.goal='Build a profitable company';remember(s,n,'Founded '+c.name);s.lastFoundationDay=day(s);s.metrics.foundations++}
+   note(s,(n?n.name+' founded ':'You founded ')+c.name+' with $'+capital);return c
+ }
+ const wageFor=(s,id)=>id===0?(roles[s.employment?.role]||0):findN(s,id)?.employment?.wage||0;
+ function jobReserve(s,c){return active(s,c).reduce((n,j)=>n+j.left*j.workers.reduce((a,id)=>a+wageFor(s,id),0)+cfg.jobDirect,0)}
+ function dispatch(s,c){
+   if(s.market.remaining<=0)return 'No open customer requests today.';
+   if(c.arrears>0)return 'Pay outstanding rental fees before dispatching.';
+   if(active(s,c).length>=c.trucks)return 'No truck available.';
+   const crew=free(s,c).sort((a,b)=>(b.skills[b.employment.role]+b.energy/2)-(a.skills[a.employment.role]+a.energy/2)||a.id-b.id).map(n=>n.id);
+   if(playerEligible(s,c))crew.unshift(0);
+   if(crew.length<2)return 'Two available movers are required.';
+   const workers=crew.slice(0,2),items=int(s,25,124),hours=Math.max(3,Math.ceil(items/24));
+   if(c.cash<Math.max(300,jobReserve(s,c)+hours*workers.reduce((a,id)=>a+wageFor(s,id),0)+cfg.jobDirect))return 'Insufficient cash for the job reserve.';
+   const j={id:s.next++,cid:c.id,items,hours,left:hours,price:round(hours*c.rate),status:'Active',crew:2,workers,stage:'Scheduled',blocked:'',legacy:false};
+   s.jobs.push(j);s.market.remaining--;s.market.used++;c.dailyJobs++;for(const id of workers)if(id)remember(s,findN(s,id),'Assigned to job #'+j.id);return null
+ }
+ function assignStage(j){const p=1-j.left/j.hours;return p<.25?'Preparing and loading':p<.5?'Loading cargo':p<.75?'Transporting':'Unloading and delivery'}
+ function finish(s,c,j){j.status='Complete';j.stage='Delivered';j.blocked='';credit(s,c,j.price,'Completed job #'+j.id);debit(s,c,cfg.jobDirect,'Job fuel and supplies');c.completed++;s.metrics.completed++;note(s,c.name+' completed job #'+j.id+' for $'+j.price.toFixed(2));
+   for(const id of j.workers){if(!id)continue;let n=findN(s,id);if(!n)continue;n.morale=clamp(n.morale+2,0,100);remember(s,n,'Completed job #'+j.id+' with '+c.name);for(const other of j.workers){if(other&&other!==id)n.relationships[other]=(n.relationships[other]||0)+1}}
+ }
+ function workJobs(s){const h=hour(s);if(h<8||h>=18)return;
+   for(const j of s.jobs){if(j.status!=='Active')continue;const c=findC(s,j.cid);
+     if(j.workers.includes(0)&&h>=16){j.blocked='Player shift ended';continue}
+     const npcs=j.workers.filter(Boolean).map(id=>findN(s,id));if(npcs.some(n=>n.energy<20)){j.blocked='Crew resting';continue}
+     const wage=j.workers.reduce((a,id)=>a+wageFor(s,id),0);if(c.cash<wage+cfg.jobDirect){j.blocked='Awaiting operating cash';for(const n of npcs){n.missedPay++;n.morale=clamp(n.morale-2,0,100)}continue}
+     j.blocked='';j.stage=assignStage(j);
+     for(const id of j.workers){const rate=wageFor(s,id);if(!wages(s,c,id,rate))throw Error('Payroll reserve failed');if(id){const n=findN(s,id);n.shiftHours++;n.activity=j.stage+' · #'+j.id;n.energy=clamp(n.energy-6,0,100);const role=n.employment.role,old=n.skills[role];n.skills[role]=Math.min(100,round(old+(1-old/110)*.45));if(n.skills[role]>old)s.metrics.learning++;n.missedPay=0;n.morale=clamp(n.morale+(n.traits.teamwork-50)/100,0,100)}}
+     j.left--;if(!j.left)finish(s,c,j)
+   }
+ }
+ function daily(s){
+   leads(s);s.cash=round(s.cash-35);s.personalExpense=round(s.personalExpense+35);s.economy.out=round(s.economy.out+35);entry(s,'Living costs',35,s.name,'Outside economy','Daily living expenses');
+   for(const n of s.npcs){lifestyle(s,n,n.dailyExpense);n.shiftHours=0;if(n.energy>=80)n.morale=clamp(n.morale+.5,0,100);if(n.cash<0)n.goal='Cover living costs and find paid work'}
+   for(const c of s.companies){const rentDue=cfg.rentDaily*c.trucks+c.arrears;const paid=Math.min(Math.max(0,c.cash),rentDue);if(paid>0)debit(s,c,paid,'Daily rental charges');c.arrears=round(rentDue-paid);c.dailyJobs=0}
+   // Startups are funded by a named NPC's savings, never by an unexplained grant.
+   if(day(s)-s.lastFoundationDay>=7&&s.companies.length<cfg.companyLimit){
+     const n=s.npcs.filter(n=>!n.ownerId&&!assigned(s,n.id)&&n.cash>=5000&&n.experience>=120&&n.traits.ambition>=80).sort((a,b)=>b.traits.ambition-a.traits.ambition||b.cash-a.cash)[0];
+     if(n){const name=n.name.split(' ').at(-1)+' Transit '+(s.metrics.foundations+1);const c=foundation(s,name,false,n);if(c){rent(s,c);if(n.employment){remember(s,n,'Left '+findC(s,n.employment.cid).name+' to run own business');s.metrics.switches++}setEmployment(s,n,c,'Crew leader','Joined own company');sync(s);hire(s,c,candidate(s,c),'Mover');}}
+   }
+   // Only idle/unassigned people can change employers. Moves depend on actual openings, skills and satisfaction.
+   for(const n of s.npcs){if(!n.employment||n.ownerId||assigned(s,n.id)||s.hour-n.lastChange<72)continue;
+     const cur=findC(s,n.employment.cid);const options=s.companies.filter(c=>c.id!==cur.id&&c.auto&&vacancy(s,c)>0&&c.cash>=500);
+     const role=n.experience>=120&&n.skills.Driver>=65?'Driver':'Mover',target=options.sort((a,b)=>b.cash-a.cash)[0];
+     const unhappy=n.morale<59||n.missedPay>=4||cur.cash<100,better=target&&roles[role]>n.employment.wage+1;
+     if(target&&(unhappy||better&&n.traits.ambition>=65)){debit(s,target,cfg.onboard,'Recruitment and onboarding');remember(s,n,'Left '+cur.name+' for a better opportunity');setEmployment(s,n,target,role,'Changed employer after evaluating pay and vacancies');s.metrics.switches++;n.morale=clamp(n.morale+8,0,100);note(s,n.name+' changed employers: '+cur.name+' → '+target.name);sync(s)}
+     else if(unhappy&&n.missedPay>=6){remember(s,n,'Resigned after repeated missed work opportunities');n.employment=null;n.lastChange=s.hour;n.goal='Find reliable employment';s.metrics.quits++;sync(s)}
+     else if(n.employment.role==='Helper'&&n.experience>=80&&n.skills.Helper>=45&&cur.cash>=500){setEmployment(s,n,cur,'Mover','Promoted after gaining experience');note(s,n.name+' was promoted to mover at '+cur.name)}
+   }
+   for(const n of s.npcs)if(!n.employment&&!n.outsideJob&&!n.ownerId&&n.cash<1500&&rng(s)<.18){n.outsideJob={title:'Local service work',wage:int(s,14,20)};remember(s,n,'Accepted work outside the moving industry');n.goal='Build savings and explore moving careers'}
+   for(const c of s.companies){if(!c.auto)continue;if(c.npcOwner&&c.cash<600){const n=findN(s,c.npcOwner);if(n&&n.cash>=1600){moveMoney(s,n,c,500,'NPC owner capital injection');remember(s,n,'Invested $500 to sustain '+c.name)}}if(!c.owned&&c.completed>=5&&c.cash>=4500&&c.trucks<4&&day(s)-c.lastExpansion>=5&&s.market.remaining>=10){rent(s,c);c.lastExpansion=day(s);note(s,c.name+' expanded its fleet')}
+     const open=vacancy(s,c);for(let k=0;k<Math.min(open,2);k++){const n=candidate(s,c);if(!n||c.cash<500)break;hire(s,c,n,n.skills.Driver>70?'Driver':'Mover')}
+     if(!c.owned&&day(s)%5===0)c.rate=clamp(c.rate+(s.market.remaining>18? -2:2),125,230);
+   }
+   sync(s)
+ }
+ function tick(s){
+   s.hour++;const h=hour(s);
+   for(const n of s.npcs){n.activity=h<6||h>=22?'Sleeping':n.employment?(h>=8&&h<18?'Available / on call':'Off duty'):(h>=8&&h<17?(n.outsideJob?'Working outside industry':'Seeking opportunities'):'Personal time');n.energy=clamp(n.energy+(h<6||h>=22?12:4),0,100)}
+   if(h===8)daily(s);
+   if(h===8||h===13)for(const c of s.companies)if(c.auto){while(active(s,c).length<c.trucks){if(dispatch(s,c))break}}
+   // A player who works on a crew is paid by the job, not twice by a generic shift.
+   const playerJob=assigned(s,0),playerWorked=playerJob&&h>=8&&h<16;
+   workJobs(s);
+   if(s.employment&&h>=8&&h<16&&!playerWorked){const c=findC(s,s.employment.cid);wages(s,c,0,roles[s.employment.role])}
+   // Available office staff have normal paid hours; movers are on-call and paid for active work.
+   if(h>=8&&h<14)for(const n of s.npcs){if(!n.employment&&n.outsideJob){const w=n.outsideJob.wage;n.cash=round(n.cash+w);n.income=round(n.income+w);s.economy.in=round(s.economy.in+w);entry(s,'Outside wages',w,'Outside economy',n.name,n.outsideJob.title);n.shiftHours++;n.energy=clamp(n.energy-3,0,100)}}
+   if(h>=8&&h<16)for(const n of s.npcs){if(!n.employment||moving.includes(n.employment.role))continue;const c=findC(s,n.employment.cid);if(wages(s,c,n.id,n.employment.wage)){n.activity='Office shift · '+n.employment.role;n.shiftHours++;n.energy=clamp(n.energy-3,0,100)}}
+   s.jobs=s.jobs.filter(j=>j.status==='Active'||j.id>s.next-160);
+   if(Math.abs(audit(s))>.011)throw Error('Accounting balance mismatch');
+ }
+ function advance(s,n){if(!integer(n)||n>24*366)throw Error('Invalid time step');for(let i=0;i<n;i++)tick(s)}
+ function apply(s,c,role){if(s.employment)return 'Resign from your current position first.';if(!c||!Object.hasOwn(roles,role)||c.cash<100)return 'Position unavailable.';s.employment={cid:c.id,role};note(s,'Hired as '+role+' at '+c.name);return null}
+ function resign(s){if(assigned(s,0))return 'Finish your active moving job before resigning.';if(!s.employment)return 'You are not employed.';s.employment=null;note(s,'You resigned.');return null}
+ function playerAction(s,c,a){if(!c?.owned)return 'Not your company.';
+   if(a==='hire'){const n=candidate(s,c);if(!n)return 'No available applicants.';if(!hire(s,c,n,'Mover'))return 'Not enough cash to hire.';c.targetStaff=Math.max(c.targetStaff,c.staff);}
+   else if(a==='truck'){if(!rent(s,c))return 'Not enough cash for truck rental.';note(s,'Rented a truck for '+c.name)}
+   else if(a==='job')return dispatch(s,c);
+   else if(a==='fund'){if(s.cash<500)return 'Not enough personal cash.';playerMoney(s,c,500,true)}
+   else if(a==='draw'){if(c.cash<500+jobReserve(s,c)+c.arrears)return 'Not enough uncommitted cash for a distribution.';playerMoney(s,c,500,false)}
+   else if(a==='arrears'){if(c.arrears<=0)return 'No outstanding rental fees.';const paid=Math.min(Math.max(0,c.cash-jobReserve(s,c)),c.arrears);if(!paid)return 'No uncommitted cash to pay arrears.';debit(s,c,paid,'Rental arrears');c.arrears=round(c.arrears-paid)}
+   else if(a==='auto'){c.auto=!c.auto;note(s,c.name+' automation '+(c.auto?'enabled':'disabled'))}
+   else return 'Unknown action.';return null
+ }
+ return {roles,moving,cfg,round,day,hour,findC,findN,active,assigned,staff,free,total,audit,validLegacy,valid,migrate,fresh,advance,apply,resign,foundation,playerAction,dispatch,jobReserve,note,remember};
+})();
+'use strict';
+const OLD='movingEmpire01',KEY='movingEmpire02',BACK='movingEmpire02.backup';
+const $=id=>document.getElementById(id);
+const money=x=>Number(x).toLocaleString('en-US',{style:'currency',currency:'USD'});
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=x=>Math.round(x)+'%';
+let s,tab='Overview',mult=0,npcPage=0,npcFilter='all',selectedNPC=null,searchText='',storageBlocked=false,storageMessage='',lastSaved='';
+function decode(raw,version){try{const x=JSON.parse(raw);return (version===2?Engine.valid(x):Engine.validLegacy(x))?x:null}catch{return null}}
+function load(){
+ try{const raw=localStorage.getItem(KEY),backup=localStorage.getItem(BACK),legacy=localStorage.getItem(OLD);
+   if(raw!==null){const fresh=decode(raw,2);if(fresh){lastSaved=raw;return fresh}const fallback=decode(backup,2);storageBlocked=true;storageMessage='Current save could not be validated. Original data is preserved; choose recovery in Saves.';return fallback|| (decode(legacy,1)?Engine.migrate(decode(legacy,1)):Engine.fresh())}
+   if(legacy!==null){const old=decode(legacy,1);if(!old){storageBlocked=true;storageMessage='Your earlier save could not be validated. No data has been overwritten.';return Engine.fresh()}const world=Engine.migrate(old);storageMessage='V0.1.1 save imported. Original save retained for rollback.';return world}
+   return Engine.fresh();
+ }catch(e){storageBlocked=true;storageMessage='Browser storage unavailable or migration failed. Existing save was not changed.';return Engine.fresh()}
+}
+s=load();
+function save(show=false){if(storageBlocked){if(show)feedback(storageMessage||'Saving blocked. See Saves.','error');return false}
+ try{if(!Engine.valid(s))throw Error('Save validation failed');const existing=localStorage.getItem(KEY);if(existing!==lastSaved&&!(existing===null&&lastSaved==='')){storageBlocked=true;mult=0;storageMessage='Another tab changed this world. Reload before saving again.';feedback(storageMessage,'error');return false}
+   const raw=JSON.stringify(s);if(existing&&decode(existing,2)&&existing!==raw)localStorage.setItem(BACK,existing);localStorage.setItem(KEY,raw);lastSaved=raw;if(show)feedback('World saved successfully.');return true;
+ }catch(e){mult=0;storageBlocked=true;storageMessage='Save failed: '+e.message;feedback(storageMessage,'error');return false}}
+function feedback(msg,tone='info'){$('feedback').textContent=msg||'';$('feedback').className=tone==='error'?'notice error':'notice'}
+function pause(){mult=0}
+function advance(n){if(storageBlocked){feedback(storageMessage||'Resolve save recovery first.','error');return}try{Engine.advance(s,n);save();render(false)}catch(e){mult=0;storageBlocked=true;storageMessage='Simulation paused: '+e.message+'; last valid save retained. Reload to recover.';feedback(storageMessage,'error');render(true)}}
+function changeSpeed(n){if(storageBlocked&&n){feedback(storageMessage,'error');return}mult=n;render(false)}
+function actError(err){if(err)feedback(err,'error');else{feedback('Updated.');save();}render(true)}
+function act(action,id){
+ if(action==='go'){tab=id;selectedNPC=null;pause();render(true);return}
+ if(action==='selectNPC'){selectedNPC=Number(id);render(true);return}
+ if(action==='npcBack'){selectedNPC=null;render(true);return}
+ if(action==='page'){npcPage=Math.max(0,npcPage+Number(id));render(true);return}
+ if(action==='speed'){changeSpeed(Number(id));return}
+ if(action==='day'){pause();advance(24);return}
+ if(action==='week'){pause();advance(168);return}
+ if(action==='save'){save(true);render(false);return}
+ if(action==='export'){const out=$('saveText');if(out){out.value=JSON.stringify(s);out.focus();out.select();feedback('Save JSON prepared. Copy it to a secure place.')}return}
+ if(action==='raw'){const out=$('saveText');try{out.value=localStorage.getItem(KEY)||localStorage.getItem(OLD)||'';out.focus();out.select();feedback('Stored data prepared for recovery.')}catch{feedback('Could not read storage.','error')}return}
+ if(action==='restore'){
+   if(!confirm('Restore the last verified backup? The current save will be retained as a recovery copy.'))return;
+   try{const raw=localStorage.getItem(BACK),b=decode(raw,2);if(!b)throw Error('No valid backup');const cur=localStorage.getItem(KEY);if(cur)localStorage.setItem(KEY+'.recovery',cur);localStorage.setItem(KEY,raw);lastSaved=raw;s=b;storageBlocked=false;storageMessage='Backup restored.';pause();feedback(storageMessage);render(true)}catch(e){feedback(e.message,'error')}return
+ }
+ if(action==='import'){
+   if(!confirm('Import this save? Current data will be retained as a recovery copy.'))return;
+   try{const raw=$('saveText').value;const next=decode(raw,2)|| (decode(raw,1)?Engine.migrate(decode(raw,1)):null);if(!next||!Engine.valid(next))throw Error('Invalid saved world. No data changed.');const cur=localStorage.getItem(KEY);if(cur)localStorage.setItem(KEY+'.recovery',cur);const serialized=JSON.stringify(next);localStorage.setItem(KEY,serialized);lastSaved=serialized;s=next;storageBlocked=false;storageMessage='Save imported successfully.';pause();feedback(storageMessage);render(true)}catch(e){feedback(e.message,'error')}return
+ }
+ if(storageBlocked){feedback(storageMessage||'Resolve save recovery first.','error');return}
+ if(action==='name'){const name=$('pname').value.trim().slice(0,40);if(!name){feedback('Enter a character name.','error');return}s.name=name;actError(null);return}
+ if(action==='apply')return actError(Engine.apply(s,Engine.findC(s,Number(id)),$('role').value));
+ if(action==='resign')return actError(Engine.resign(s));
+ if(action==='found'){const c=Engine.foundation(s,$('cname').value,true);return actError(c?null:'Enter a unique company name and have $1,000 available.')}
+ if(action==='company'){const [cid,a]=id.split(':');return actError(Engine.playerAction(s,Engine.findC(s,Number(cid)),a))}
+}
+const btn=(text,action,id='',attrs='')=>'<button type="button" data-action="'+esc(action)+'" data-id="'+esc(id)+'" '+attrs+'>'+esc(text)+'</button>';
+const tag=(t,cls='')=>'<span class="tag '+cls+'">'+esc(t)+'</span>';
+const stat=(label,value)=>'<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>';
+const bar=(label,value)=>'<div class="barrow"><span>'+esc(label)+'</span><b>'+Math.round(value)+'</b></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,value))+'%"></i></div>';
+function renderHeader(){
+ $('clock').textContent='Day '+Engine.day(s)+' · '+String(Engine.hour(s)).padStart(2,'0')+':00';
+ $('speedState').textContent=mult?mult+'× running':'Paused';
+ $('runtime').textContent=storageBlocked?'Save recovery required':'Game engine running · V0.2';
+ $('runtime').className=storageBlocked?'runtime bad':'runtime';
+ $('stats').innerHTML=stat('Personal cash',money(s.cash))+stat('Owned companies',s.companies.filter(c=>c.owned).length)+stat('Experience hours',s.experience)+stat('Active jobs',s.jobs.filter(j=>j.status==='Active').length);
+ $('log').innerHTML=s.log.slice(0,10).map(x=>'<div class="logline">'+esc(x)+'</div>').join('');
+ for(const b of document.querySelectorAll('[data-action="speed"]')){const on=Number(b.dataset.id)===mult;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
+ if($('nav').dataset.tab!==tab){$('nav').dataset.tab=tab;$('nav').innerHTML=['Overview','Career','Companies','Jobs','World','Finances','Saves'].map(t=>btn(t,'go',t,'class="'+(tab===t?'selected':'')+'" '+(tab===t?'aria-current="page"':''))).join('');}
+}
+function render(force=false){
+ renderHeader();const focus=document.activeElement;
+ if(!force&&focus&&$('view').contains(focus)&&['INPUT','SELECT','TEXTAREA'].includes(focus.tagName))return;
+ let html='';
+ if(tab==='Overview'){
+   html='<section><div class="sectionHead"><div><h2>North Harbor</h2><p>Fictional region · Management simulation</p></div>'+tag('Living world')+'</div><div class="grid">'+stat('Residents',s.npcs.length)+stat('Moving companies',s.companies.length)+stat('Open customer requests',s.market.remaining)+stat('Moving-industry employees',s.npcs.filter(n=>n.employment).length)+'</div><p>Choose a career, establish companies, or watch residents pursue their own goals as simulated time advances.</p><label for="pname">Character name</label><div class="formline"><input id="pname" maxlength="40" value="'+esc(s.name)+'">'+btn('Update name','name')+'</div></section><section><h2>World activity</h2><div class="grid">'+stat('NPC hires',s.metrics.hires)+stat('Employer changes',s.metrics.switches)+stat('NPC startups',s.metrics.foundations)+stat('Jobs completed',s.metrics.completed)+'</div>'+btn('Explore residents','go','World')+'</section>';
+ }else if(tab==='Career'){
+ const e=s.employment,c=e&&Engine.findC(s,e.cid),j=Engine.assigned(s,0);
+ html='<section><h2>'+esc(s.name)+'</h2><p>'+ (e?esc(e.role)+' at '+esc(c.name)+' · '+money(Engine.roles[e.role])+'/hour':'Unemployed')+'</p><div class="grid">'+stat('Experience',s.experience+' h')+stat('Lifetime wages',money(s.personalIncome))+stat('Assignment',j?'Job #'+j.id:e?'Scheduled shift':'None')+'</div><p>All work is simulated. Your shift runs 08:00–16:00; crew work is paid once.</p>'+btn('Resign','resign','',!e?'disabled':'')+'</section><section><h2>Job market</h2><label for="role">Choose position</label><select id="role">'+Object.keys(Engine.roles).map(r=>'<option value="'+esc(r)+'">'+esc(r)+' · '+money(Engine.roles[r])+'/h</option>').join('')+'</select>'+s.companies.map(c=>'<div class="line"><div><strong>'+esc(c.name)+'</strong><p>'+esc(c.owned?'Your company':'Competitor')+' · '+c.staff+' employees</p></div>'+btn('Apply','apply',c.id,e?'disabled':'')+'</div>').join('')+'</section>';
+ }else if(tab==='Companies'){
+ html='<section><h2>Found a company</h2><p>Transfer $1,000 from your personal balance into a separate company account.</p><div class="formline"><input id="cname" maxlength="40" placeholder="Fictional company name" aria-label="Company name">'+btn('Transfer $1,000 & found','found')+'</div></section>'+s.companies.map(c=>{
+ const crew=Engine.staff(s,c),ongoing=Engine.active(s,c);
+ return '<section><div class="sectionHead"><div><h2>'+esc(c.name)+'</h2><p>'+esc(c.owned?'Your company':c.npcOwner?'NPC owner: '+Engine.findN(s,c.npcOwner)?.name:'Established competitor')+'</p></div>'+tag(c.auto?'AI managed':'Manual dispatch',c.auto?'good':'')+'</div><div class="grid">'+stat('Company balance',money(c.cash))+stat('Employees',c.staff)+stat('Trucks',c.trucks)+stat('Active jobs',ongoing.length)+'</div><p>Hourly rate '+money(c.rate)+' · Committed job cash '+money(Engine.jobReserve(s,c))+(c.arrears?' · Unpaid rental '+money(c.arrears):'')+'</p><details><summary>Employee roster ('+crew.length+')</summary>'+crew.map(n=>'<div class="line"><div><strong>'+esc(n.name)+'</strong><p>'+esc(n.employment.role)+' · '+money(n.employment.wage)+'/h</p></div>'+btn('Profile','selectNPC',n.id,'class="small" data-from-company="true"')+'</div>').join('')+'</details>'+(c.owned?'<div class="actions">'+[['hire','Hire mover ($100 onboarding)'],['truck','Rent truck ($250 setup)'],['job','Dispatch job'],['fund','Invest $500'],['draw','Withdraw $500'],['auto',c.auto?'Disable AI management':'Enable AI management'],...(c.arrears?[['arrears','Pay rental arrears']]:[])].map(a=>btn(a[1],'company',c.id+':'+a[0])).join('')+'</div>':'')+'</section>';
+ }).join('');
+ }else if(tab==='Jobs'){
+ html='<section><h2>Moving jobs</h2><p>Available market requests today: '+s.market.remaining+' · All crews work autonomously.</p>'+(s.jobs.length?s.jobs.slice().reverse().map(j=>{
+ const c=Engine.findC(s,j.cid),progress=Math.round((j.hours-j.left)/j.hours*100);
+ const names=j.workers.map(id=>id===0?s.name:Engine.findN(s,id)?.name||'Legacy crew').join(' · ');
+ return '<article class="job"><div class="sectionHead"><div><strong>#'+j.id+' · '+esc(c.name)+'</strong><p>'+j.items+' items · '+money(j.price)+'</p></div>'+tag(j.status,j.status==='Complete'?'good':'')+'</div><div class="bar"><i style="width:'+progress+'%"></i></div><p>'+esc(j.stage)+' · '+j.left+' h remaining · '+progress+'%</p>'+(names?'<p>Assigned: '+esc(names)+'</p>':'')+(j.blocked?'<p class="warning">'+esc(j.blocked)+'</p>':'')+'</article>'
+ }).join(''):'<p>No jobs yet. Advance time or dispatch from your company.</p>')+'</section>';
+ }else if(tab==='World'){
+ html='<section><div class="sectionHead"><div><h2>Living world</h2><p>Autonomous residents and business owners</p></div>'+tag(s.npcs.length+' residents')+'</div><div class="grid">'+stat('Moving-industry workers',s.npcs.filter(n=>n.employment).length)+stat('Outside employment',s.npcs.filter(n=>n.outsideJob).length)+stat('Seeking work',s.npcs.filter(n=>!n.employment&&!n.outsideJob).length)+stat('NPC entrepreneurs',s.metrics.foundations)+'</div><p>Residents evaluate openings, wages, savings, ambition and their recent experience. Their work and financial histories persist.</p></section>';
+ if(selectedNPC!==null){const n=Engine.findN(s,selectedNPC);html+=profile(n);}
+ else {const filtered=s.npcs.filter(n=>(npcFilter==='all'||npcFilter==='moving'&&n.employment||npcFilter==='outside'&&n.outsideJob||npcFilter==='seeking'&&!n.employment&&!n.outsideJob||npcFilter==='owners'&&n.ownerId)&&n.name.toLowerCase().includes(searchText.toLowerCase()));
+ const pages=Math.max(1,Math.ceil(filtered.length/12));npcPage=Math.min(npcPage,pages-1);
+ html+='<section><h2>Residents</h2><div class="formline"><input id="npcSearch" value="'+esc(searchText)+'" placeholder="Search names" aria-label="Search residents"><select id="npcFilter" aria-label="Filter residents">'+[['all','All residents'],['moving','Moving employees'],['outside','Outside industry'],['seeking','Job seekers'],['owners','Business owners']].map(x=>'<option value="'+x[0]+'" '+(npcFilter===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></div><p>'+filtered.length+' matching residents</p>'+filtered.slice(npcPage*12,npcPage*12+12).map(n=>'<div class="line"><div><strong>'+esc(n.name)+'</strong><p>'+esc(n.employment?n.employment.role+' · '+Engine.findC(s,n.employment.cid).name:n.outsideJob?n.outsideJob.title:'Job seeker')+' · '+money(n.cash)+'</p></div>'+btn('Inspect','selectNPC',n.id,'class="small"')+'</div>').join('')+'<div class="page">'+btn('Previous','page','-1',npcPage===0?'disabled':'')+'<span>Page '+(npcPage+1)+' / '+pages+'</span>'+btn('Next','page','1',npcPage===pages-1?'disabled':'')+'</div></section>';}
+ }else if(tab==='Finances'){
+ html='<section><h2>Personal finances</h2><div class="grid">'+stat('Personal balance',money(s.cash))+stat('Wages',money(s.personalIncome))+stat('Living expenses',money(s.personalExpense))+'</div><p>Business revenue and personal wealth are separate.</p></section>'+s.companies.filter(c=>c.owned).map(c=>'<section><h2>'+esc(c.name)+'</h2><div class="grid">'+stat('Revenue',money(c.revenue))+stat('Expenses',money(c.expense))+stat('Operating result',money(c.revenue-c.expense))+stat('Balance',money(c.cash))+'</div></section>').join('')+'<section><h2>World accounting</h2><div class="grid">'+stat('Opening balances',money(s.economy.opening))+stat('Outside income',money(s.economy.in))+stat('Outside spending',money(s.economy.out))+stat('Internal balances',money(Engine.total(s)))+'</div><p>Accounting difference: '+money(Engine.audit(s))+' '+tag(Math.abs(Engine.audit(s))<.011?'Balanced':'Mismatch',Math.abs(Engine.audit(s))<.011?'good':'')+'</p><p>Outside-market wages, customers and living expenses are explicit flows; they are not yet a complete regional economy. Negative household balances represent unpaid personal obligations in this prototype.</p><details><summary>Recent transactions</summary>'+s.ledger.slice(0,40).map(x=>'<div class="line"><div><strong>'+esc(x.type)+' · '+money(x.amount)+'</strong><p>'+esc(x.from)+' → '+esc(x.to)+' · '+esc(x.detail)+'</p></div></div>').join('')+'</details></section>';
+ }else if(tab==='Saves'){
+ html='<section><h2>Save management</h2><p>'+esc(storageMessage||'Progress is saved in this browser. The V0.1.1 storage key is never overwritten.')+'</p><p>Automatic saves maintain a previous valid V0.2 backup. Export a copy before changing browsers or devices.</p><div class="actions">'+btn('Save now','save')+btn('Prepare export','export')+btn('Read original stored data','raw')+btn('Restore prior backup','restore')+'</div><label for="saveText">Save JSON (copy or paste)</label><textarea id="saveText" rows="6" placeholder="Export or paste a saved world here"></textarea>'+btn('Import save','import')+'</section>';
+ }
+ $('view').innerHTML=html;
+}
+function profile(n){if(!n)return '<section><p>Resident unavailable.</p>'+btn('Back to residents','npcBack')+'</section>';return '<section>'+btn('Back to residents','npcBack')+'<div class="sectionHead"><div><h2>'+esc(n.name)+'</h2><p>Age '+n.age+' · '+esc(n.activity)+'</p></div>'+tag(n.ownerId?'Owner':'Resident')+'</div><p><strong>Current goal:</strong> '+esc(n.goal)+'</p><p><strong>Employment:</strong> '+esc(n.employment?n.employment.role+' at '+Engine.findC(s,n.employment.cid).name:n.outsideJob?n.outsideJob.title:'Seeking work')+(n.employment?' · '+money(n.employment.wage)+'/h':n.outsideJob?' · '+money(n.outsideJob.wage)+'/h':'')+'</p><div class="grid">'+stat('Personal balance',money(n.cash))+stat('Lifetime earnings',money(n.income))+stat('Living expenses',money(n.expenses))+stat('Experience',n.experience+' h')+'</div><h3>Needs & personality</h3>'+bar('Energy',n.energy)+bar('Morale',n.morale)+Object.entries(n.traits).map(([k,v])=>bar(k[0].toUpperCase()+k.slice(1),v)).join('')+'<h3>Professional skills</h3>'+Object.entries(n.skills).map(([k,v])=>bar(k,v)).join('')+'<h3>Recent memories</h3>'+(n.memory.length?n.memory.map(m=>'<div class="logline">Day '+(Math.floor(m.hour/24)+1)+' · '+esc(m.text)+'</div>').join(''):'<p>No recorded career events yet.</p>')+'<h3>Experienced coworkers</h3>'+(Object.entries(n.relationships).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id,count])=>'<div class="line"><span>'+esc(Engine.findN(s,+id)?.name||'Former coworker')+'</span><span>'+count+' jobs together</span></div>').join('')||'<p>No completed joint jobs yet.</p>')+'</section>'}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;if(b.dataset.fromCompany){tab='World';selectedNPC=Number(b.dataset.id);pause();render(true);return}act(b.dataset.action,b.dataset.id)});
+document.addEventListener('focusin',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&mult){pause();renderHeader()}});
+document.addEventListener('change',e=>{if(e.target.id==='npcFilter'){npcFilter=e.target.value;npcPage=0;render(true)}});
+document.addEventListener('input',e=>{if(e.target.id==='npcSearch'){searchText=e.target.value;npcPage=0;const pos=e.target.selectionStart;render(true);$('npcSearch').focus();$('npcSearch').setSelectionRange(pos,pos)}});
+window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue!==lastSaved){pause();storageBlocked=true;storageMessage='This world was updated in another tab. Reload to continue.';feedback(storageMessage,'error');render(false)}});
+window.addEventListener('error',e=>{pause();feedback('Game error: '+e.message,'error')});
+setInterval(()=>{if(mult&&!storageBlocked)advance(mult)},1000);
+render(true);if(storageMessage)feedback(storageMessage,storageBlocked?'error':'info');if(!storageBlocked)save();
+
+</script>
+</body></html>
